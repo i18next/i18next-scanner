@@ -61,6 +61,8 @@ const defaults = {
 
   defaultValue: '', // default value used if not passed to `parser.set`
 
+  dynamicNamespaceCreation: false, // automatically create namespace files during parsing if they don't already exist
+
   // resource
   resource: {
     // The path where resources get loaded from. Relative to current working directory.
