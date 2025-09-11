@@ -11,6 +11,7 @@ import { parse } from 'esprima-next';
 import fs from 'fs';
 import i18next from 'i18next';
 import _ from 'lodash';
+import path from 'path';
 import parse5 from 'parse5';
 import sortObject from 'sortobject';
 import jsxwalk from './acorn-jsx-walk';
@@ -323,6 +324,34 @@ class Parser {
       : options.resource.savePath
         .replace(regex.lng, lng)
         .replace(regex.ns, ns);
+  }
+
+  createNamespaceFile(lng, ns) {
+    const resPath = this.formatResourceLoadPath(lng, ns);
+
+    try {
+      // Create directory structure if needed
+      const dirPath = path.dirname(resPath);
+      if (!fs.existsSync(dirPath)) {
+        fs.mkdirSync(dirPath, { recursive: true });
+      }
+
+      // Create empty JSON file if it doesn't exist
+      if (!fs.existsSync(resPath)) {
+        fs.writeFileSync(resPath, '{}', 'utf-8');
+        this.log(chalk.green(`Created namespace file: ${chalk.yellow(resPath)}`));
+      }
+
+      // Initialize resStore and resScan for this namespace
+      this.resStore[lng][ns] = {};
+      this.resScan[lng][ns] = {};
+
+      return true;
+    } catch (err) {
+      this.error(`Unable to create namespace file while parsing: ${chalk.yellow(JSON.stringify(resPath))}: lng=${lng}, ns=${ns}`);
+      this.error(err);
+      return false;
+    }
   }
 
   fixStringAfterRegExpAsArray(strToFix) {
