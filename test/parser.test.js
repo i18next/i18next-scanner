@@ -1265,3 +1265,157 @@ test('Should support fallback keys', () => {
     }
   });
 });
+
+describe('Dynamic Namespace Creation', () => {
+  const tempDir = path.resolve(__dirname, 'temp');
+
+  beforeEach(() => {
+    // Clean up temp directory before each test
+    if (fs.existsSync(tempDir)) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+    fs.mkdirSync(tempDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    // Clean up temp directory after each test
+    if (fs.existsSync(tempDir)) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('should dynamically create namespace files when enabled', () => {
+    const parser = new Parser({
+      lngs: ['en', 'fr'],
+      ns: [], // Empty namespace array to test dynamic creation
+      dynamicNamespaceCreation: true,
+      resource: {
+        loadPath: path.join(tempDir, '{{lng}}/{{ns}}.json'),
+        savePath: path.join(tempDir, '{{lng}}/{{ns}}.json')
+      }
+    });
+
+    // Try to set a key with a new namespace
+    parser.set('newNamespace:test.key', { defaultValue: 'Test value' });
+
+    // Check that namespace files were created
+    const enPath = path.join(tempDir, 'en/newNamespace.json');
+    const frPath = path.join(tempDir, 'fr/newNamespace.json');
+
+    expect(fs.existsSync(enPath)).toBe(true);
+    expect(fs.existsSync(frPath)).toBe(true);
+
+    // Check file contents are empty JSON objects
+    expect(JSON.parse(fs.readFileSync(enPath, 'utf-8'))).toEqual({});
+    expect(JSON.parse(fs.readFileSync(frPath, 'utf-8'))).toEqual({});
+
+    // Check that the key was properly set in resStore
+    const result = parser.get();
+    expect(result.en.newNamespace.test.key).toBe('Test value');
+    expect(result.fr.newNamespace.test.key).toBe('Test value');
+  });
+
+  test('should not create namespace files when dynamicNamespaceCreation is disabled', () => {
+    const parser = new Parser({
+      lngs: ['en'],
+      ns: [], // Empty namespace array
+      dynamicNamespaceCreation: false,
+      resource: {
+        loadPath: path.join(tempDir, '{{lng}}/{{ns}}.json'),
+        savePath: path.join(tempDir, '{{lng}}/{{ns}}.json')
+      }
+    });
+
+    // Capture error output
+    const originalError = parser.error;
+    const errors = [];
+    parser.error = (...args) => errors.push(args.join(' '));
+
+    // Try to set a key with a new namespace
+    parser.set('newNamespace:test.key', { defaultValue: 'Test value' });
+
+    // Check that namespace file was NOT created
+    const enPath = path.join(tempDir, 'en/newNamespace.json');
+    expect(fs.existsSync(enPath)).toBe(false);
+
+    // Check that error was logged
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]).toContain('does not exist in the namespaces');
+
+    // Restore original error function
+    parser.error = originalError;
+  });
+
+  test('should create directory structure recursively', () => {
+    const deepPath = path.join(tempDir, 'deep/nested/structure');
+    const parser = new Parser({
+      lngs: ['en'],
+      ns: [],
+      dynamicNamespaceCreation: true,
+      resource: {
+        loadPath: path.join(deepPath, '{{lng}}/{{ns}}.json'),
+        savePath: path.join(deepPath, '{{lng}}/{{ns}}.json')
+      }
+    });
+
+    parser.set('test:key', { defaultValue: 'Test value' });
+
+    const filePath = path.join(deepPath, 'en/test.json');
+    expect(fs.existsSync(filePath)).toBe(true);
+    expect(fs.existsSync(path.join(deepPath, 'en'))).toBe(true);
+  });
+
+  test('should handle existing files gracefully', () => {
+    // Pre-create the namespace file with existing content
+    const enDir = path.join(tempDir, 'en');
+    fs.mkdirSync(enDir, { recursive: true });
+    const enPath = path.join(enDir, 'existing.json');
+    fs.writeFileSync(enPath, JSON.stringify({ existingKey: 'existing value' }), 'utf-8');
+
+    const parser = new Parser({
+      lngs: ['en'],
+      ns: ['existing'],
+      dynamicNamespaceCreation: true,
+      resource: {
+        loadPath: path.join(tempDir, '{{lng}}/{{ns}}.json'),
+        savePath: path.join(tempDir, '{{lng}}/{{ns}}.json')
+      }
+    });
+
+    // The existing file should be loaded normally
+    expect(parser.get().en.existing.existingKey).toBe('existing value');
+
+    // Now test dynamic creation of a new namespace
+    parser.set('newNs:newKey', { defaultValue: 'new value' });
+
+    const newPath = path.join(tempDir, 'en/newNs.json');
+    expect(fs.existsSync(newPath)).toBe(true);
+    expect(parser.get().en.newNs.newKey).toBe('new value');
+  });
+
+  test('should handle file creation errors gracefully', () => {
+    const parser = new Parser({
+      lngs: ['en'],
+      ns: [],
+      dynamicNamespaceCreation: true,
+      resource: {
+        loadPath: '/invalid/readonly/path/{{lng}}/{{ns}}.json',
+        savePath: '/invalid/readonly/path/{{lng}}/{{ns}}.json'
+      }
+    });
+
+    // Capture error output
+    const originalError = parser.error;
+    const errors = [];
+    parser.error = (...args) => errors.push(args.join(' '));
+
+    parser.set('test:key', { defaultValue: 'Test value' });
+
+    // Check that errors were logged
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.some(error => error.includes('Unable to create namespace file'))).toBe(true);
+
+    // Restore original error function
+    parser.error = originalError;
+  });
+});
