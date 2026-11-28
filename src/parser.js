@@ -138,8 +138,14 @@ const matchBalancedParentheses = (str = '') => {
 const matchOptionsObject = (source) => {
   const tokens = acorn.tokenizer(source, { ecmaVersion: 'latest' });
   try {
-    const first = tokens.getToken();
-    if (first.type.label !== '{') {
+    let opening = tokens.getToken();
+    const start = opening.start;
+    let groups = 0;
+    while (opening.type.label === '(') {
+      ++groups;
+      opening = tokens.getToken();
+    }
+    if (opening.type.label !== '{') {
       return '';
     }
     let depth = 1;
@@ -148,7 +154,17 @@ const matchOptionsObject = (source) => {
       if (label === '{' || label === '${') {
         ++depth;
       } else if (label === '}' && --depth === 0) {
-        return source.slice(first.start, token.end);
+        let end = token.end;
+        while (groups > 0) {
+          const closing = tokens.getToken();
+          if (closing.type.label !== ')') {
+            return '';
+          }
+          end = closing.end;
+          --groups;
+        }
+        const next = tokens.getToken().type.label;
+        return next === ')' || next === ',' ? source.slice(start, end) : '';
       }
     }
   } catch {

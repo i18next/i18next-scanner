@@ -191,6 +191,18 @@ describe('JSON v4 plural defaults', () => {
     expect(parser.get()).toEqual({ en: { translation: { msg: '' } } });
   });
 
+  test('extracts grouped options objects but not grouped expressions', () => {
+    const parser = new Parser(v4);
+    parser.parseFuncFromString(`
+      t('msg', ((/* options */ { count: 2, defaultValue_one: 'One' })));
+      t('dynamic', (/* { count: 2, defaultValue_one: 'Fake' } */ opts));
+      t('conditional', ({ count: 2, defaultValue_one: 'Fake' } || opts));
+    `);
+    expect(parser.get()).toEqual({
+      en: { translation: { msg_one: 'One', msg_other: '', dynamic: '', conditional: '' } },
+    });
+  });
+
   test('uses a cardinal default only for the ordinal selected by a static numeric count', () => {
     const parser = new Parser(v4);
     parser.parseFuncFromString(`
