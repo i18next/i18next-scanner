@@ -1,6 +1,6 @@
 # Changesets
 
-Run `npx --yes --package=@changesets/cli@3.0.3 changeset` with Node.js 24 to describe a user-facing change. Select `i18next-scanner` and the appropriate semver bump, then include the generated Markdown file in your pull request. Changeset tooling runs separately from the scanner’s Node.js compatibility matrix.
+For a user-facing change, open the pull request first. Then add `.changeset/i18next-scanner-pr-<number>.md` to its branch with the published package name, the appropriate semver bump, and a short release note. See the [Changesets workflow](../skills/i18next-scanner-pr/references/changesets.md) for the entry format and naming rules. Changeset tooling runs separately from the scanner’s Node.js compatibility matrix.
 
 After a changeset lands on `master`, `ci-release` opens or updates a version pull request. Merging that pull request publishes the new version to npm and creates its GitHub release.
 
