@@ -574,6 +574,10 @@ The `compatibilityJSON` version to use for plural suffixes.
 
 The scanner uses i18next 23, the last major version that supports the legacy `v1`, `v2`, and `v3` formats alongside `v4`. This does not change the i18next version your application uses.
 
+With `compatibilityJSON: 'v4'`, the scanner writes all plural forms for each configured language when it finds `count`. Use options such as `defaultValue_one` and `defaultValue_other` to supply text for specific forms, or `defaultValue_zero` to add a separate zero form. For ordinal forms, pass `ordinal: true` and use options such as `defaultValue_ordinal_one`. These option names follow `pluralSeparator`.
+
+Pass these options to the translation function, to `<Trans>` through `tOptions`, or directly to `parser.set`. The scanner reads literal strings and templates without expressions, including empty strings, as form defaults. If `Intl.PluralRules` is unavailable, the scanner uses i18next's v3 fallback.
+
 See https://www.i18next.com/misc/json-format for details.
 
 #### debug
@@ -873,6 +877,8 @@ plural: function(lng, ns, key, options) {
 Type: `Boolean` Default: `true`
 
 Whether to add a fallback key as well as the plural form key.
+
+JSON v4 plural keys always have a suffix. Turning off `pluralFallback` does not remove any v4 plural forms.
 
 #### pluralSeparator
 

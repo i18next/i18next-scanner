@@ -134,6 +134,52 @@ const matchBalancedParentheses = (str = '') => {
   return str.substring(start, i);
 };
 
+// Find the end of an options object without counting braces inside strings.
+const matchOptionsObject = (source) => {
+  const tokens = acorn.tokenizer(source, { ecmaVersion: 'latest' });
+  try {
+    const first = tokens.getToken();
+    if (first.type.label !== '{') {
+      return '';
+    }
+    let depth = 1;
+    for (const token of tokens) {
+      const { label } = token.type;
+      if (label === '{' || label === '${') {
+        ++depth;
+      } else if (label === '}' && --depth === 0) {
+        return source.slice(first.start, token.end);
+      }
+    }
+  } catch {
+    // Let the existing matcher extract input for propsFilter and diagnostics.
+  }
+  return matchBalancedParentheses(source);
+};
+
+const getStaticCount = (node) => {
+  if (node.type === 'Literal' && typeof node.value === 'number') {
+    return node.value;
+  }
+  if (node.type === 'UnaryExpression' && (node.operator === '-' || node.operator === '+') &&
+    node.argument.type === 'Literal' && typeof node.argument.value === 'number') {
+    return node.operator === '-' ? -node.argument.value : node.argument.value;
+  }
+  // Presence enables plural extraction, but this count cannot select an ordinal.
+  return null;
+};
+
+const getFormDefault = (options, suffix) => {
+  const name = `defaultValue${suffix}`;
+  if (Object.prototype.hasOwnProperty.call(options, name) && typeof options[name] === 'string') {
+    return options[name];
+  }
+  return undefined;
+};
+
+const cardinalOptions = { ordinal: false };
+const ordinalOptions = { ordinal: true };
+
 const normalizeOptions = (options) => {
   // Attribute
   if (_.isUndefined(_.get(options, 'attr.list'))) {
@@ -250,6 +296,18 @@ class Parser {
       pluralSeparator: this.options.pluralSeparator,
     });
 
+    const pluralResolver = i18nextInstance.services.pluralResolver;
+    if (this.options.compatibilityJSON === 'v4' && pluralResolver.shouldUseIntlApi()) {
+      this.v4PluralResolver = pluralResolver;
+      this.ordinalSuffixes = {};
+      const separator = this.options.pluralSeparator;
+      this.v4FormDefaults = new Set();
+      for (const category of ['zero', 'one', 'two', 'few', 'many', 'other']) {
+        this.v4FormDefaults.add(`defaultValue${separator}${category}`);
+        this.v4FormDefaults.add(`defaultValue${separator}ordinal${separator}${category}`);
+      }
+    }
+
     const lngs = this.options.lngs;
     const namespaces = this.options.ns;
 
@@ -257,10 +315,14 @@ class Parser {
       this.resStore[lng] = this.resStore[lng] || {};
       this.resScan[lng] = this.resScan[lng] || {};
 
-      this.pluralSuffixes[lng] = i18nextInstance.services.pluralResolver.getSuffixes(lng);
+      this.pluralSuffixes[lng] = pluralResolver.getSuffixes(lng);
 
       if (this.pluralSuffixes[lng].length === 0) {
         this.log(`No plural rule found for: ${lng}`);
+      }
+
+      if (this.v4PluralResolver) {
+        this.ordinalSuffixes[lng] = pluralResolver.getSuffixes(lng, ordinalOptions);
       }
 
       namespaces.forEach((ns) => {
@@ -418,6 +480,31 @@ class Parser {
     }
   }
 
+  readV4PluralOption(options, property) {
+    if (!property.key) {
+      return true; // Ignore spreads without evaluating them.
+    }
+    const name = property.key.type === 'Identifier' ? property.key.name : property.key.value;
+    if (name !== 'count' && name !== 'ordinal' && !this.v4FormDefaults.has(name)) {
+      return false;
+    }
+    if (property.computed && property.key.type !== 'Literal') {
+      return true;
+    }
+
+    const value = property.value;
+    if (name === 'count') {
+      options.count = getStaticCount(value);
+    } else if (value.type === 'Literal' && typeof value.value === (name === 'ordinal' ? 'boolean' : 'string')) {
+      options[name] = value.value;
+    } else if (name !== 'ordinal' && value.type === 'TemplateLiteral' && value.expressions.length === 0) {
+      options[name] = value.quasis[0].value.cooked;
+    } else {
+      delete options[name];
+    }
+    return true;
+  }
+
   // i18next.t('ns:foo.bar') // matched
   // i18next.t("ns:foo.bar") // matched
   // i18next.t('ns:foo.bar') // matched
@@ -497,7 +584,8 @@ class Parser {
         if (endsWithComma) {
           const { propsFilter } = { ...opts };
 
-          let code = matchBalancedParentheses(content.substr(re.lastIndex));
+          const source = content.substr(re.lastIndex);
+          let code = this.v4PluralResolver ? matchOptionsObject(source) : matchBalancedParentheses(source);
 
           if (typeof propsFilter === 'function') {
             code = propsFilter(code);
@@ -520,6 +608,9 @@ class Parser {
             ];
 
             props.forEach((prop) => {
+              if (this.v4PluralResolver && this.readV4PluralOption(options, prop)) {
+                return;
+              }
               if (_.includes(supportedOptions, prop.key.name)) {
                 options[prop.key.name] = this.optionsBuilder(prop);
               }
@@ -579,6 +670,11 @@ class Parser {
           }
 
           const { name } = attribute.name;
+          if (this.v4PluralResolver && name === 'count') {
+            const value = attribute.value;
+            acc.count = getStaticCount(value.type === 'JSXExpressionContainer' ? value.expression : value);
+            return acc;
+          }
 
           if (attribute.value.type === 'Literal') {
             acc[name] = attribute.value.value;
@@ -599,6 +695,9 @@ class Parser {
             if (expression.type === 'ObjectExpression') {
               const properties = ensureArray(expression.properties);
               acc[name] = properties.reduce((obj, property) => {
+                if (this.v4PluralResolver && name === 'tOptions' && this.readV4PluralOption(obj, property)) {
+                  return obj;
+                }
                 if (property.value.type === 'Literal') {
                   obj[property.key.name] = property.value.value;
                 } else if (property.value.type === 'TemplateLiteral') {
@@ -667,7 +766,7 @@ class Parser {
       };
 
       if (Object.prototype.hasOwnProperty.call(attr, 'count')) {
-        options.count = Number(attr.count) || 0;
+        options.count = this.v4PluralResolver ? attr.count : Number(attr.count) || 0;
       }
 
       if (Object.prototype.hasOwnProperty.call(attr, 'ns')) {
@@ -985,8 +1084,6 @@ class Parser {
         //     "friend_female_plural": "{{count}} girlfriends"
         //   }
         // }
-        const resKeys = [];
-
         // http://i18next.com/translate/context/
         const containsContext = (() => {
           if (!context) {
@@ -1023,6 +1120,91 @@ class Parser {
           return [];
         })();
 
+        const pluralResolver = this.v4PluralResolver;
+        const isV4Plural = containsPlural && pluralResolver;
+        const writeResource = (resKey, formDefault) => {
+          if (resLoad[resKey] === undefined) {
+            if (formDefault !== undefined) {
+              resLoad[resKey] = formDefault;
+            } else if (!isV4Plural && options.defaultValue_plural !== undefined && resKey.endsWith(`${pluralSeparator}plural`)) {
+              resLoad[resKey] = options.defaultValue_plural;
+            } else {
+              // Fallback to `defaultValue`
+              resLoad[resKey] = _.isFunction(defaultValue)
+                ? defaultValue(lng, ns, key, options)
+                : (options.defaultValue || defaultValue);
+            }
+
+            if (resLoad[resKey] !== undefined) {
+              this.log(`Added a new translation key { ${chalk.yellow(JSON.stringify(resKey))}: ${chalk.yellow(JSON.stringify(resLoad[resKey]))} } to ${chalk.yellow(JSON.stringify(this.formatResourceLoadPath(lng, ns)))}`);
+            }
+          } else if (formDefault !== undefined ||
+            (options.defaultValue && (isV4Plural || !options.defaultValue_plural || !resKey.endsWith(`${pluralSeparator}plural`)))) {
+            const value = formDefault !== undefined
+              ? formDefault
+              : (_.isFunction(defaultValue) ? defaultValue(lng, ns, key, options) : (options.defaultValue || defaultValue));
+
+            if (!resLoad[resKey]) {
+              resLoad[resKey] = value;
+            } else if ((resLoad[resKey] !== value) && (lng === defaultLng)) {
+              // A default value has provided but it's different with the expected default
+              const sourceDefault = formDefault !== undefined ? formDefault : options.defaultValue;
+              this.log(`The translation key ${chalk.yellow(JSON.stringify(resKey))}, with a default value of "${chalk.yellow(sourceDefault)}" has a different default value, you may need to check the translation key of default language (${defaultLng})`);
+            }
+          } else if (!isV4Plural && options.defaultValue_plural && resKey.endsWith(`${pluralSeparator}plural`)) {
+            if (!resLoad[resKey]) {
+              resLoad[resKey] = options.defaultValue_plural;
+            } else if ((resLoad[resKey] !== options.defaultValue_plural) && (lng === defaultLng)) {
+              // A default value has provided but it's different with the expected default
+              this.log(`The translation key ${chalk.yellow(JSON.stringify(resKey))}, with a default value of "${chalk.yellow(options.defaultValue_plural)}" has a different default value, you may need to check the translation key of default language (${defaultLng})`);
+            }
+          }
+
+          resScan[resKey] = resLoad[resKey];
+        };
+
+        if (isV4Plural) {
+          const ordinal = options.ordinal === true;
+          const suffixes = ordinal ? this.ordinalSuffixes[lng] : this.pluralSuffixes[lng];
+          if (suffixes.length === 0) {
+            return;
+          }
+
+          const contexts = containsContext
+            ? contextValues.filter(value => (typeof value === 'string' && value !== '') || typeof value === 'number')
+            : [];
+          const selectedOrdinal = ordinal && Number.isFinite(options.count)
+            ? pluralResolver.getSuffix(lng, options.count, ordinalOptions)
+            : undefined;
+
+          const writeSuffix = (suffix, formDefault) => {
+            if (contextFallback || contexts.length === 0) {
+              writeResource(`${key}${suffix}`, formDefault);
+            }
+            for (const value of contexts) {
+              writeResource(`${key}${contextSeparator}${value}${suffix}`, formDefault);
+            }
+          };
+
+          for (const suffix of suffixes) {
+            let formDefault = getFormDefault(options, suffix);
+            if (formDefault === undefined && suffix === selectedOrdinal) {
+              formDefault = getFormDefault(options, pluralResolver.getSuffix(lng, options.count, cardinalOptions));
+            }
+            writeSuffix(suffix, formDefault);
+          }
+
+          if (!ordinal) {
+            const zeroSuffix = `${pluralSeparator}zero`;
+            const zeroDefault = getFormDefault(options, zeroSuffix);
+            if (zeroDefault !== undefined && !suffixes.includes(zeroSuffix)) {
+              writeSuffix(zeroSuffix, zeroDefault);
+            }
+          }
+          return;
+        }
+
+        const resKeys = [];
         if (containsPlural) {
           let suffixes = pluralFallback
             ? this.pluralSuffixes[lng]
@@ -1051,42 +1233,7 @@ class Parser {
           }
         }
 
-        resKeys.forEach((resKey) => {
-          if (resLoad[resKey] === undefined) {
-            if (options.defaultValue_plural !== undefined && resKey.endsWith(`${pluralSeparator}plural`)) {
-              resLoad[resKey] = options.defaultValue_plural;
-            } else {
-              // Fallback to `defaultValue`
-              resLoad[resKey] = _.isFunction(defaultValue)
-                ? defaultValue(lng, ns, key, options)
-                : (options.defaultValue || defaultValue);
-            }
-
-            if (resLoad[resKey] !== undefined) {
-              this.log(`Added a new translation key { ${chalk.yellow(JSON.stringify(resKey))}: ${chalk.yellow(JSON.stringify(resLoad[resKey]))} } to ${chalk.yellow(JSON.stringify(this.formatResourceLoadPath(lng, ns)))}`);
-            }
-          } else if (options.defaultValue && (!options.defaultValue_plural || !resKey.endsWith(`${pluralSeparator}plural`))) {
-            const value = _.isFunction(defaultValue)
-              ? defaultValue(lng, ns, key, options)
-              : (options.defaultValue || defaultValue); // Use `options.defaultValue` if specified
-
-            if (!resLoad[resKey]) {
-              resLoad[resKey] = value;
-            } else if ((resLoad[resKey] !== value) && (lng === defaultLng)) {
-              // A default value has provided but it's different with the expected default
-              this.log(`The translation key ${chalk.yellow(JSON.stringify(resKey))}, with a default value of "${chalk.yellow(options.defaultValue)}" has a different default value, you may need to check the translation key of default language (${defaultLng})`);
-            }
-          } else if (options.defaultValue_plural && resKey.endsWith(`${pluralSeparator}plural`)) {
-            if (!resLoad[resKey]) {
-              resLoad[resKey] = options.defaultValue_plural;
-            } else if ((resLoad[resKey] !== options.defaultValue_plural) && (lng === defaultLng)) {
-              // A default value has provided but it's different with the expected default
-              this.log(`The translation key ${chalk.yellow(JSON.stringify(resKey))}, with a default value of "${chalk.yellow(options.defaultValue_plural)}" has a different default value, you may need to check the translation key of default language (${defaultLng})`);
-            }
-          }
-
-          resScan[resKey] = resLoad[resKey];
-        });
+        resKeys.forEach((resKey) => writeResource(resKey));
       });
     });
   }
