@@ -509,11 +509,14 @@ class Parser {
     }
 
     const value = property.value;
+    const isOrdinal = name === 'ordinal';
+    const isLiteralDefault = value.type === 'Literal' &&
+      (isOrdinal ? typeof value.value === 'boolean' : typeof value.value === 'string');
     if (name === 'count') {
       options.count = getStaticCount(value);
-    } else if (value.type === 'Literal' && typeof value.value === (name === 'ordinal' ? 'boolean' : 'string')) {
+    } else if (isLiteralDefault) {
       options[name] = value.value;
-    } else if (name !== 'ordinal' && value.type === 'TemplateLiteral' && value.expressions.length === 0) {
+    } else if (!isOrdinal && value.type === 'TemplateLiteral' && value.expressions.length === 0) {
       options[name] = value.quasis[0].value.cooked;
     } else {
       delete options[name];
@@ -1156,9 +1159,12 @@ class Parser {
             }
           } else if (formDefault !== undefined ||
             (options.defaultValue && (isV4Plural || !options.defaultValue_plural || !resKey.endsWith(`${pluralSeparator}plural`)))) {
-            const value = formDefault !== undefined
-              ? formDefault
-              : (_.isFunction(defaultValue) ? defaultValue(lng, ns, key, options) : (options.defaultValue || defaultValue));
+            let value = formDefault;
+            if (value === undefined) {
+              value = _.isFunction(defaultValue)
+                ? defaultValue(lng, ns, key, options)
+                : (options.defaultValue || defaultValue);
+            }
 
             if (!resLoad[resKey]) {
               resLoad[resKey] = value;
