@@ -1,5 +1,4 @@
 import { ensureArray, ensureBoolean, ensureString } from 'ensure-type';
-import _get from 'lodash/get';
 
 const isJSXText = (node) => {
   if (!node) {
@@ -23,6 +22,16 @@ const isStringLiteral = (node) => {
   }
 
   return node.type === 'Literal' && typeof node.value === 'string';
+};
+
+const getStaticString = (node) => {
+  if (isStringLiteral(node)) {
+    return node.value;
+  }
+  if (node.type === 'TemplateLiteral' && node.expressions.length === 0) {
+    return node.quasis[0].value.cooked;
+  }
+  return undefined;
 };
 
 const isObjectExpression = (node) => {
@@ -65,8 +74,26 @@ const nodesToString = (nodes, options) => {
         memo += '';
       } if (isStringLiteral(expression)) {
         memo += expression.value;
-      } else if (isObjectExpression(expression) && (_get(expression, 'properties[0].type') === 'Property')) {
-        memo += `{{${expression.properties[0].key.name}}}`;
+      } else if (isObjectExpression(expression) && expression.properties[0]?.type === 'Property') {
+        let key;
+        let format;
+        for (const property of expression.properties) {
+          if (property.type !== 'Property') {
+            continue;
+          }
+          const name = !property.computed && property.key.type === 'Identifier'
+            ? property.key.name
+            : getStaticString(property.key);
+          if (name === 'format') {
+            key = key ?? name;
+            format = getStaticString(property.value);
+          } else if (name !== undefined && (key === undefined || key === 'format')) {
+            key = name;
+          }
+        }
+        if (key !== undefined) {
+          memo += format && key !== 'format' ? `{{${key}, ${format}}}` : `{{${key}}}`;
+        }
       } else {
         console.error(`Unsupported JSX expression. Only static values or {{interpolation}} blocks are supported. Got ${expression.type}:`);
         console.error(ensureString(options?.code).slice(node.start, node.end));

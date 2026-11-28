@@ -11,14 +11,13 @@
       "url": "https://github.com/cheton"
     }
   ],
-  "bin": {
-    "i18next-scanner": "./bin/cli.js"
-  },
+  "bin": "./bin/cli.js",
   "main": "lib/index.js",
+  "packageManager": "yarn@4.19.0",
   "scripts": {
     "prepublishOnly": "npm run eslint && npm run build && npm test",
     "build": "babel ./src --out-dir ./lib",
-    "ci-publish": "npm run build && changeset publish",
+    "ci-publish": "yarn prepublishOnly && changeset publish",
     "ci-version": "changeset version",
     "clean": "del lib .nyc_output",
     "eslint": "eslint ./src",
@@ -79,6 +78,7 @@
     "@babel/preset-env": "^7.18.2",
     "@babel/preset-react": "^7.17.12",
     "@babel/register": "^7.17.7",
+    "@changesets/cli": "3.0.3",
     "@testing-library/jest-dom": "^5.16.4",
     "@testing-library/react": "^13.3.0",
     "@trendmicro/babel-config": "^1.0.2",

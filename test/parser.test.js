@@ -215,6 +215,23 @@ test('Parse Trans components', () => {
   });
 });
 
+test('Preserves Trans formatters in translation values and generated keys', () => {
+  const parser = new Parser({
+    lngs: ['en'],
+    trans: { fallbackKey: true }
+  });
+
+  parser.parseTransFromString(`
+    <Trans i18nKey="dueDate">Due on {{ dueDate, format: 'datetime' }}</Trans>;
+    <Trans>You bought {{ format: 'list', items }}</Trans>;
+  `);
+
+  expect(parser.get().en.translation).toEqual({
+    dueDate: 'Due on {{dueDate, datetime}}',
+    'You bought {{items, list}}': 'You bought {{items, list}}'
+  });
+});
+
 test('Parse Trans components with fallback key', () => {
   const parser = new Parser({
     lngs: ['en'],

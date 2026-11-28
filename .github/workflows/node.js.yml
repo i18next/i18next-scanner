@@ -16,10 +16,10 @@ jobs:
       uses: actions/setup-node@v2
       with:
         node-version: ${{ matrix.node-version }}
-    - run: yarn install
-    - run: yarn eslint
-    - run: yarn build
-    - run: yarn test
+    - run: corepack yarn install --immutable
+    - run: corepack yarn eslint
+    - run: corepack yarn build
+    - run: corepack yarn test
     - uses: codecov/codecov-action@v2
       with:
         name: node-${{ matrix.node-version }}

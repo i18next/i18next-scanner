@@ -49,6 +49,20 @@ test('Usage with text nodes and HTML entities', () => {
   `)).toBe('lorem<1></1><2></2>ipsum');
 });
 
+test.each([
+  ["{{ price, format: 'currency(USD)' }}", '{{price, currency(USD)}}'],
+  ["{{ format: 'relativetime(range: quarter; style: narrow;)', elapsed }}", '{{elapsed, relativetime(range: quarter; style: narrow;)}}'],
+  ["{{ 'name': name, 'format': 'trim, titleCase' }}", '{{name, trim, titleCase}}'],
+  ['{{ price, format: `number(minimumFractionDigits: 2)` }}', '{{price, number(minimumFractionDigits: 2)}}'],
+  ["{{ items, ['format']: 'list' }}", '{{items, list}}'],
+  ["{{ price, format: '' }}", '{{price}}'],
+  ['{{ price, format: formatterName }}', '{{price}}'],
+  ['{{ price, format: `number(${options})` }}', '{{price}}'],
+  ['{{ format }}', '{{format}}'],
+])('Serializes interpolation %s', (jsx, expected) => {
+  expect(jsxToString(jsx)).toBe(expected);
+});
+
 test('Usage with simple HTML elements', () => {
   /**
    * There are two options that allow you to have basic HTML tags inside your translations, instead of numeric indexes.

@@ -358,6 +358,18 @@ parser.parseTransFromString(content, function(key, options) {
 });
 ```
 
+The scanner preserves static formatter strings in `<Trans>` interpolation.
+It does not evaluate dynamic format expressions.
+
+| JSX source | Extracted text | i18next runtime output (`en-US`) |
+| --- | --- | --- |
+| `<Trans>You bought {{ items, format: 'list' }}</Trans>` | `You bought {{items, list}}` | `You bought apples, pears, and plums` for `['apples', 'pears', 'plums']` |
+| `<Trans>Due {{ days, format: 'relativetime' }}</Trans>` | `Due {{days, relativetime}}` | `Due in 3 days` for `3` |
+
+Formatting runs in i18next, not in the scanner. i18next introduced its
+[built-in `Intl` formatters](https://www.i18next.com/translation-function/formatting)
+in [v21.3.0](https://github.com/i18next/i18next/releases/tag/v21.3.0).
+
 #### parser.parseAttrFromString
 Parse translation key from HTML attribute
 ```js
@@ -946,6 +958,16 @@ Example Usage:
 
 ## Integration Guide
 Checkout [Integration Guide](https://github.com/i18next/i18next-scanner/wiki/Integration-Guide) to learn how to integrate with [React](https://github.com/i18next/i18next-scanner/wiki/Integration-Guide#react), [Gettext Style I18n](https://github.com/i18next/i18next-scanner/wiki/Integration-Guide#gettext-style-i18n), and [Handlebars](https://github.com/i18next/i18next-scanner/wiki/Integration-Guide#handlebars).
+
+## Development
+
+Use Node.js 22 or 24 with Corepack. Corepack runs the Yarn 4 version pinned in
+`package.json` without replacing your global `yarn` command.
+
+```sh
+corepack yarn install --immutable
+corepack yarn test
+```
 
 ## License
 

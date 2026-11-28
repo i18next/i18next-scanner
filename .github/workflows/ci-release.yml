@@ -29,14 +29,15 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - name: Install dependencies and release tooling
-        run: npm install --no-save --package-lock=false @changesets/cli@3.0.3
+      - name: Install dependencies
+        run: corepack yarn install --immutable
       - name: Create version pull request or publish to npm
         uses: changesets/action@v2
         with:
           pr-title: 'chore(release): version packages'
           commit-message: 'chore(release): version packages'
-          version-script: npm run ci-version
-          publish-script: npm run ci-publish
+          version-script: corepack yarn ci-version
+          publish-script: corepack yarn ci-publish
         env:
-          NPM_CONFIG_PROVENANCE: true
+          YARN_NPM_REGISTRY_SERVER: https://registry.npmjs.org
+          YARN_NPM_PUBLISH_PROVENANCE: 'true'
