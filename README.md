@@ -560,6 +560,8 @@ Type: `String` Default: `'v3'`
 
 The `compatibilityJSON` version to use for plural suffixes.
 
+The scanner uses i18next 23, the last major version that supports the legacy `v1`, `v2`, and `v3` formats alongside `v4`. This does not change the i18next version your application uses.
+
 See https://www.i18next.com/misc/json-format for details.
 
 #### debug

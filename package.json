@@ -18,6 +18,8 @@
   "scripts": {
     "prepublishOnly": "npm run eslint && npm run build && npm test",
     "build": "babel ./src --out-dir ./lib",
+    "ci-publish": "npm run build && changeset publish",
+    "ci-version": "changeset version",
     "clean": "del lib .nyc_output",
     "eslint": "eslint ./src",
     "eslint-fix": "eslint --fix ./src ./test/*.js",
@@ -60,7 +62,7 @@
     "eol": "^0.9.1",
     "esprima-next": "^5.7.0",
     "gulp-sort": "^2.0.0",
-    "i18next": "*",
+    "i18next": "^23.16.8",
     "lodash": "^4.0.0",
     "parse5": "^6.0.0",
     "sortobject": "^4.0.0",
